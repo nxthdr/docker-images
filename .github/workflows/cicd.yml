@@ -54,13 +54,6 @@ jobs:
             cache: bird-3.3.3
             build-args: |
               BIRD_VERSION=3.3.3
-          - dockerfile: ./bird/Dockerfile.adj-rib-out
-            image: ghcr.io/nxthdr/bird
-            os: ubuntu-24.04
-            tags: |
-              ghcr.io/nxthdr/bird:2.18-adj-rib-out
-            cache: bird-2.18-adj-rib-out
-            needs_bird_repo: true
 
     permissions:
       contents: read
@@ -73,13 +66,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Checkout BIRD repository
-        if: ${{ matrix.needs_bird_repo }}
-        uses: actions/checkout@v7
-        with:
-          repository: matthieugouel/bird
-          ref: bmp-adj-rib-out
-          path: bird-source
 
       - name: Log in to the Container registry
         if: github.ref == 'refs/heads/main'
