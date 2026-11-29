@@ -126,5 +126,3 @@ jobs:
           delete-orphaned-images: true
           delete-ghost-images: true
           delete-partial-images: true
-          # Rollout: log what would be deleted, without deleting (remove once checked)
-          dry-run: true
