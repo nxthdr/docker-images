@@ -1,7 +1,16 @@
 name: Create and publish a Docker image
+
+# main: build and publish every image, then clean up the bird package.
+# Pull requests and Renovate branches: build only (not published).
 on:
   push:
-    branches: [ "main" ]
+    branches: [ main, "renovate/**" ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   REGISTRY: ghcr.io
@@ -18,6 +27,7 @@ jobs:
             os: ubuntu-24.04
             tags: |
               ghcr.io/nxthdr/bird:2.16
+            cache: bird-2.16
             build-args: |
               BIRD_VERSION=2.16
           - dockerfile: ./bird/Dockerfile
@@ -25,6 +35,7 @@ jobs:
             os: ubuntu-24.04
             tags: |
               ghcr.io/nxthdr/bird:3.0.2
+            cache: bird-3.0.2
             build-args: |
               BIRD_VERSION=3.0.2
           - dockerfile: ./bird/Dockerfile
@@ -32,6 +43,7 @@ jobs:
             os: ubuntu-24.04
             tags: |
               ghcr.io/nxthdr/bird:3.1.0
+            cache: bird-3.1.0
             build-args: |
               BIRD_VERSION=3.1.0
           - dockerfile: ./bird/Dockerfile
@@ -39,6 +51,7 @@ jobs:
             os: ubuntu-24.04
             tags: |
               ghcr.io/nxthdr/bird:3.3.3
+            cache: bird-3.3.3
             build-args: |
               BIRD_VERSION=3.3.3
           - dockerfile: ./bird/Dockerfile.adj-rib-out
@@ -46,6 +59,7 @@ jobs:
             os: ubuntu-24.04
             tags: |
               ghcr.io/nxthdr/bird:2.18-adj-rib-out
+            cache: bird-2.18-adj-rib-out
             needs_bird_repo: true
 
     permissions:
@@ -68,6 +82,7 @@ jobs:
           path: bird-source
 
       - name: Log in to the Container registry
+        if: github.ref == 'refs/heads/main'
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
@@ -88,16 +103,42 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          push: true
+          push: ${{ github.ref == 'refs/heads/main' }}
           provenance: false
           file: ${{ matrix.dockerfile }}
           build-args: ${{ matrix.build-args }}
           tags: ${{ matrix.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # One layer cache per image (BIRD is compiled from source)
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,scope={0},mode=max', matrix.cache) || '' }}
 
       - name: Generate artifact attestation
+        if: github.ref == 'refs/heads/main'
         uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ matrix.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+
+  # Delete the untagged versions left by rebuilds (and their orphaned attestations).
+  # Runs after each main build, not on a schedule (GitHub disables scheduled
+  # workflows after 60 days without commits).
+  cleanup:
+    needs: docker
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    concurrency:
+      group: ghcr-cleanup-bird
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          package: bird
+          delete-untagged: true
+          delete-orphaned-images: true
+          delete-ghost-images: true
+          delete-partial-images: true
+          # Rollout: log what would be deleted, without deleting (remove once checked)
+          dry-run: true
