@@ -20,7 +20,8 @@ RUN apt update -y  &&  \
 
 # Sources come from the upstream GitLab archive: https://bird.network.cz/download/
 # returns HTTP 403. A git archive has no ./configure, hence `autoreconf -i`.
-RUN curl -fsSL -o /tmp/bird-${BIRD_VERSION}.tar.gz \
+# gitlab.nic.cz sometimes answers 403 to bursts of downloads (CI): retry
+RUN curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/bird-${BIRD_VERSION}.tar.gz \
         https://gitlab.nic.cz/labs/bird/-/archive/v${BIRD_VERSION}/bird-v${BIRD_VERSION}.tar.gz
 RUN tar xzf /tmp/bird-${BIRD_VERSION}.tar.gz -C /tmp
 
